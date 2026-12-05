@@ -274,6 +274,151 @@ _BUILTIN_SEQUENCES: list[dict[str, Any]] = [
             },
         ],
     },
+    {
+        "seq_id": "SEQ-0022",
+        "name": "美剧级 12 镜 180° 过肩正反打快节奏短剧组（高密度 OTS 对话 + 6s 紧节奏）",
+        "layer1_genre": "family_dignity_ots",
+        "layer2_beat_pattern": "high_density_180_ots_fast_pace",
+        "description": "12 镜竖屏短剧高密度 OTS 节奏参考组（仅作 180° 前景虚化过肩正反打与 6s 快节奏剪辑参考，严禁连续套用单桌双纸质证明剧情模具；每集剧本须由 Carbon 先核对近 10 期六维防重台账并设计全新内容与镜头调度）。",
+        "aspect_ratio": "9:16",
+        "step_count": 12,
+        "score_total": 99,
+        "status": "locked",
+        "steps": [
+            {
+                "step_idx": 1,
+                "shot_role": "HOOK",
+                "shot_size": "MS_2SHOT",
+                "camera_movement": "static_locked",
+                "duration_range_sec": "5.0-6.5",
+                "mandatory_bridge": "0.0s 越界物理动作直接切入过肩正打",
+                "dialogue_rule": "0.0s 双人抢夺/越界冲突开场 + 10-13 词短冲",
+                "prompt_template": "0.0s active physical conflict two-shot matching S01/S02: <ANTAGONIST> frame-left crosses boundary toward prop as <PROTAGONIST> frame-right blocks firmly. Zero solo monologue; sharp 10-13 word opening line + 0.55s reaction beat.",
+                "veo_shot_mode": "FRAMES_START_ONLY",
+            },
+            {
+                "step_idx": 2,
+                "shot_role": "COUNTER_OTS",
+                "shot_size": "MCU_OTS",
+                "camera_movement": "over_shoulder",
+                "duration_range_sec": "5.0-6.5",
+                "mandatory_bridge": "话音落 0.55s 切 180° 反打对方肩膀",
+                "dialogue_rule": "180° 过肩正打主角立界（10-13 词）",
+                "prompt_template": "180-axis over-the-shoulder MCU facing <PROTAGONIST> frame-right past out-of-focus foreground left shoulder/ear of <ANTAGONIST>. Crisp natural eye-line lock, 10-13 spoken words + 0.55s steady gaze hold.",
+                "veo_shot_mode": "FRAMES_START_ONLY",
+            },
+            {
+                "step_idx": 3,
+                "shot_role": "MEDIATOR_OTS",
+                "shot_size": "MCU_OTS",
+                "camera_movement": "over_shoulder",
+                "duration_range_sec": "5.0-6.5",
+                "mandatory_bridge": "眼神转向桌面关键物证特写",
+                "dialogue_rule": "过肩斜正打第三人劝说/表态（10-13 词）",
+                "prompt_template": "Over-the-shoulder medium close-up past soft foreground shoulder onto center mediator speaking nervously on fixed 180-degree axis. Tight 10-13 spoken words + 0.55s reaction glance.",
+                "veo_shot_mode": "FRAMES_START_ONLY",
+            },
+            {
+                "step_idx": 4,
+                "shot_role": "PROP_PROOF_1",
+                "shot_size": "ECU_MACRO",
+                "camera_movement": "slow_push_in",
+                "duration_range_sec": "5.0-6.0",
+                "mandatory_bridge": "手部指向字面直接反打反派",
+                "dialogue_rule": "可读道具微距微动推镜（严禁完全静止）",
+                "prompt_template": "Locked 85mm macro push-in on <PROP_ANCHOR> with gentle fingertip slide along clean margin above bold readable print (zero dead-frame freeze). Crisp line + 0.55s hold.",
+                "veo_shot_mode": "FRAMES_START_ONLY",
+            },
+            {
+                "step_idx": 5,
+                "shot_role": "BRAG_OTS_REVERSE",
+                "shot_size": "MCU_OTS",
+                "camera_movement": "over_shoulder",
+                "duration_range_sec": "5.0-6.5",
+                "mandatory_bridge": "话尾冷笑 0.55s 反切主角过肩微推",
+                "dialogue_rule": "180° 过肩反打反派得意施压（10-13 词）",
+                "prompt_template": "Reverse 180-axis over-the-shoulder MCU past out-of-focus foreground right shoulder of <PROTAGONIST> onto <ANTAGONIST> frame-left leaning in smugly. Sharp 10-13 word boast + 0.55s smirk hold.",
+                "veo_shot_mode": "FRAMES_START_ONLY",
+            },
+            {
+                "step_idx": 6,
+                "shot_role": "TURN_OTS_PROTAGONIST",
+                "shot_size": "CU_OTS",
+                "camera_movement": "over_shoulder",
+                "duration_range_sec": "5.0-6.5",
+                "mandatory_bridge": "语气骤沉切三人反应正反打",
+                "dialogue_rule": "180° 过肩近特写主角亮底牌（10-13 词）",
+                "prompt_template": "Tighter 180-axis over-the-shoulder close-up past blurred left foreground shoulder onto <PROTAGONIST> calmly revealing decisive contact or proof. Crisp 10-13 words + 0.6s quiet composed hold.",
+                "veo_shot_mode": "FRAMES_START_ONLY",
+            },
+            {
+                "step_idx": 7,
+                "shot_role": "SHOCK_OTS_REVERSE",
+                "shot_size": "MS_OTS",
+                "camera_movement": "over_shoulder",
+                "duration_range_sec": "4.5-6.0",
+                "mandatory_bridge": "视线落桌面第二份物证",
+                "dialogue_rule": "过肩双人反应反派僵住、中间人追问（9-12 词）",
+                "prompt_template": "180-axis over-the-shoulder medium two-shot past blurred foreground right shoulder of <PROTAGONIST> capturing <ANTAGONIST> freezing stiffly as center mediator questions urgently in 9-12 words + 0.55s stunned hold.",
+                "veo_shot_mode": "FRAMES_START_ONLY",
+            },
+            {
+                "step_idx": 8,
+                "shot_role": "PROP_PROOF_2",
+                "shot_size": "ECU_MACRO",
+                "camera_movement": "slow_push_in",
+                "duration_range_sec": "5.0-6.5",
+                "mandatory_bridge": "实锤字迹切回近距正反打追责",
+                "dialogue_rule": "第二件实锤道具可读微距 + 金印/署名特写",
+                "prompt_template": "Slow macro push-in on second proof <PROP_ANCHOR> with gentle fingertip slide resting beside seal and sole author print while <PROTAGONIST> delivers decisive 11-13 word proof.",
+                "veo_shot_mode": "FRAMES_START_ONLY",
+            },
+            {
+                "step_idx": 9,
+                "shot_role": "CONFRONT_OTS_REVERSE",
+                "shot_size": "CU_OTS",
+                "camera_movement": "over_shoulder",
+                "duration_range_sec": "5.0-6.5",
+                "mandatory_bridge": "转向护主站位三shot或归还高潮",
+                "dialogue_rule": "近距过肩质问反派、不留情面（10-13 词）",
+                "prompt_template": "Tight over-the-shoulder close-up past soft foreground shoulder onto center mediator locking fierce gaze on frame-left <ANTAGONIST> whose confidence collapses. Crisp 10-13 words + 0.55s tense pause.",
+                "veo_shot_mode": "FRAMES_START_ONLY",
+            },
+            {
+                "step_idx": 10,
+                "shot_role": "BOUNDARY_CLIMAX_3SHOT",
+                "shot_size": "MLS_3SHOT",
+                "camera_movement": "static_locked",
+                "duration_range_sec": "6.0-7.5",
+                "mandatory_bridge": "驱离动作后切过肩前景主角收尾金句",
+                "dialogue_rule": "唯一高潮三人站位全景：物归原主并立下禁令",
+                "prompt_template": "Balanced 180-axis 3-shot matching S02: mediator firmly returns original heirloom to <PROTAGONIST> frame-right and orders <ANTAGONIST> out left. Clear action + 11-14 word boundary line.",
+                "veo_shot_mode": "FRAMES_START_ONLY",
+            },
+            {
+                "step_idx": 11,
+                "shot_role": "EXIT_OTS_PROTAGONIST",
+                "shot_size": "MCU_OTS",
+                "camera_movement": "static_locked",
+                "duration_range_sec": "5.5-7.0",
+                "mandatory_bridge": "门廊清空后切暖光和解定格",
+                "dialogue_rule": "深焦正打：背景反派黯然离场 + 前景主角金句（10-13 词）",
+                "prompt_template": "Deep two-depth shot: out-of-focus background <ANTAGONIST> exits through frame-left doorway as sharp foreground <PROTAGONIST> frame-right delivers composed 10-13 word closing wisdom + 0.7s peaceful hold.",
+                "veo_shot_mode": "FRAMES_START_ONLY",
+            },
+            {
+                "step_idx": 12,
+                "shot_role": "WARM_RESOLUTION_2SHOT",
+                "shot_size": "MS_2SHOT",
+                "camera_movement": "static_locked",
+                "duration_range_sec": "5.5-7.0",
+                "mandatory_bridge": "end(WARM_BREATHE_OUTRO)",
+                "dialogue_rule": "终局清台暖阳母子和解收尾 + 0.9s 呼吸余韵",
+                "prompt_template": "Warm resolved two-shot at cleared tidy table: <PROTAGONIST> and mediator share quiet smile in golden daylight with 10-13 gentle closing words + 0.9s unhurried breathing outro.",
+                "veo_shot_mode": "FRAMES_START_ONLY",
+            },
+        ],
+    },
 ]
 
 
@@ -296,17 +441,18 @@ def _is_first_last_step(step: dict[str, Any]) -> bool:
 
 
 def list_director_templates() -> list[dict[str, Any]]:
-    """Return all director sequences from Hourglass DB (or built-in fallback)."""
+    """Return all director sequences from Hourglass DB merged with new built-ins."""
+    builtin_items = [
+        {
+            **seq,
+            "source": "builtin",
+            "has_first_last": any(_is_first_last_step(st) for st in seq["steps"]),
+        }
+        for seq in _BUILTIN_SEQUENCES
+    ]
     db_path = resolve_hourglass_db_path()
     if db_path is None:
-        return [
-            {
-                **seq,
-                "source": "builtin",
-                "has_first_last": any(_is_first_last_step(st) for st in seq["steps"]),
-            }
-            for seq in _BUILTIN_SEQUENCES
-        ]
+        return builtin_items
 
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
@@ -337,8 +483,10 @@ def list_director_templates() -> list[dict[str, Any]]:
         steps_by_seq.setdefault(d["seq_id"], []).append(d)
 
     out: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
     for sr in seq_rows:
         sd = dict(sr)
+        seen_ids.add(str(sd["seq_id"]).upper())
         steps = steps_by_seq.get(sd["seq_id"], [])
         sd["steps"] = steps
         sd["step_count"] = len(steps) or int(sd.get("step_count") or 0)
@@ -346,15 +494,11 @@ def list_director_templates() -> list[dict[str, Any]]:
         sd["source"] = "hourglass_db"
         out.append(sd)
 
-    if not out:
-        return [
-            {
-                **seq,
-                "source": "builtin",
-                "has_first_last": any(_is_first_last_step(st) for st in seq["steps"]),
-            }
-            for seq in _BUILTIN_SEQUENCES
-        ]
+    for b in builtin_items:
+        if str(b["seq_id"]).upper() not in seen_ids:
+            out.append(b)
+
+    out.sort(key=lambda item: (-int(item.get("score_total") or 0), str(item.get("seq_id") or "")))
     return out
 
 
@@ -443,85 +587,149 @@ def apply_director_template(
             s.flush()
             return node
 
-        # Column 1 (x=0): Pre-mount Cole Family pure-white portraits when available
+        # Column 1: Pre-mount cast face headshot (x=0), 3-view sheet (x=290),
+        # plus Scene Ref + Staging/Blocking Ref + Director Prompt (x=600)
         from flowboard.services.short_drama_memory import ensure_local_white_asset_cached
 
-        eleanor_mid = ensure_local_white_asset_cached("Eleanor/Eleanor_face_white.jpg", "Eleanor")
-        claire_mid = ensure_local_white_asset_cached("Claire/Claire_face_white.jpg", "Claire")
+        eleanor_face_mid = ensure_local_white_asset_cached("Eleanor/Eleanor_face_white.jpg", "Eleanor_face")
+        eleanor_3v_mid = ensure_local_white_asset_cached("Eleanor/Eleanor_3view_white.jpg", "Eleanor_3view")
+        claire_face_mid = ensure_local_white_asset_cached("Claire/Claire_face_white.jpg", "Claire_face")
+        claire_3v_mid = ensure_local_white_asset_cached("Claire/Claire_3view_white.jpg", "Claire_3view")
 
-        protagonist = _mk_node(
+        protagonist_face = _mk_node(
             "character",
             0.0,
             y_offset,
             260.0,
             190.0,
             {
-                "title": f"◎ 主角锚点 · Eleanor (74岁银发母亲 · {tpl['seq_id']})",
-                "prompt": "Pure #FFFFFF white studio portrait of Eleanor: sixty-eight-year-old silver-haired Caucasian woman with a faint small mole on upper left cheekbone, warm observant hazel-grey eyes, and neat coiled low silver bun.",
-                "aiBrief": "Eleanor (<PROTAGONIST>) · 纯白底锁脸锚点",
-                "aspectRatio": "IMAGE_ASPECT_RATIO_SQUARE",
+                "title": f"◎ 主角白底头像 · Eleanor ({tpl['seq_id']})",
+                "prompt": "Pure #FFFFFF white studio portrait headshot of Eleanor: sixty-eight-year-old silver-haired Caucasian woman with a faint small mole on upper left cheekbone, warm observant hazel-grey eyes, and neat coiled low silver bun.",
+                "aiBrief": "Eleanor (<PROTAGONIST>) · 纯白底锁脸头像",
+                "aspectRatio": "IMAGE_ASPECT_RATIO_PORTRAIT_THREE_FOUR",
+                "roleName": "Eleanor",
+                "refRole": "character_face",
                 "seqId": tpl["seq_id"],
-                **({"mediaId": eleanor_mid} if eleanor_mid else {}),
+                **({"mediaId": eleanor_face_mid} if eleanor_face_mid else {}),
             },
         )
-        if eleanor_mid:
-            protagonist.status = "done"
-            s.add(protagonist)
+        if eleanor_face_mid:
+            protagonist_face.status = "done"
+            s.add(protagonist_face)
 
-        antagonist = _mk_node(
+        protagonist_3view = _mk_node(
             "character",
-            0.0,
-            y_offset + 250.0,
+            290.0,
+            y_offset,
             260.0,
             190.0,
             {
-                "title": f"◎ 对手锚点 · Claire (48岁儿媳 · {tpl['seq_id']})",
-                "prompt": "Pure #FFFFFF white studio portrait of Claire: forty-four-year-old blonde-bobbed Caucasian woman with sharp composed eyes, defined cheekbones, and understated small gold hoop earrings.",
-                "aiBrief": "Claire (<ANTAGONIST>) · 纯白底锁脸锚点",
-                "aspectRatio": "IMAGE_ASPECT_RATIO_SQUARE",
+                "title": f"◎ 主角白底三视图 · Eleanor ({tpl['seq_id']})",
+                "prompt": "Pure #FFFFFF solid white studio turnaround three-view (front, profile, back) of Eleanor in her lavender cardigan and knit skirt.",
+                "aiBrief": "Eleanor (<PROTAGONIST>) · 全身白底三视图",
+                "aspectRatio": "IMAGE_ASPECT_RATIO_PORTRAIT_THREE_FOUR",
+                "roleName": "Eleanor",
+                "refRole": "character_3view",
                 "seqId": tpl["seq_id"],
-                **({"mediaId": claire_mid} if claire_mid else {}),
+                **({"mediaId": eleanor_3v_mid} if eleanor_3v_mid else {}),
             },
         )
-        if claire_mid:
-            antagonist.status = "done"
-            s.add(antagonist)
+        if eleanor_3v_mid:
+            protagonist_3view.status = "done"
+            s.add(protagonist_3view)
+
+        antagonist_face = _mk_node(
+            "character",
+            0.0,
+            y_offset + 240.0,
+            260.0,
+            190.0,
+            {
+                "title": f"◎ 对手白底头像 · Claire ({tpl['seq_id']})",
+                "prompt": "Pure #FFFFFF white studio portrait headshot of Claire: forty-four-year-old blonde-bobbed Caucasian woman with sharp composed eyes, defined cheekbones, and understated small gold hoop earrings.",
+                "aiBrief": "Claire (<ANTAGONIST>) · 纯白底锁脸头像",
+                "aspectRatio": "IMAGE_ASPECT_RATIO_PORTRAIT_THREE_FOUR",
+                "roleName": "Claire",
+                "refRole": "character_face",
+                "seqId": tpl["seq_id"],
+                **({"mediaId": claire_face_mid} if claire_face_mid else {}),
+            },
+        )
+        if claire_face_mid:
+            antagonist_face.status = "done"
+            s.add(antagonist_face)
+
+        antagonist_3view = _mk_node(
+            "character",
+            290.0,
+            y_offset + 240.0,
+            260.0,
+            190.0,
+            {
+                "title": f"◎ 对手白底三视图 · Claire ({tpl['seq_id']})",
+                "prompt": "Pure #FFFFFF solid white studio turnaround three-view (front, profile, back) of Claire in her cream knit sweater and dark trousers.",
+                "aiBrief": "Claire (<ANTAGONIST>) · 全身白底三视图",
+                "aspectRatio": "IMAGE_ASPECT_RATIO_PORTRAIT_THREE_FOUR",
+                "roleName": "Claire",
+                "refRole": "character_3view",
+                "seqId": tpl["seq_id"],
+                **({"mediaId": claire_3v_mid} if claire_3v_mid else {}),
+            },
+        )
+        if claire_3v_mid:
+            antagonist_3view.status = "done"
+            s.add(antagonist_3view)
 
         scene_prop = _mk_node(
             "visual_asset",
-            0.0,
-            y_offset + 520.0,
+            600.0,
+            y_offset,
             260.0,
             190.0,
             {
-                "title": f"◇ 空场/核心物证底图 · {tpl['seq_id']}",
-                "prompt": "Empty story-world environment and key hero prop plate, realistic interior lighting depth, clean composition with no characters.",
+                "title": f"◇ 场景参考 · 空场母版 · {tpl['seq_id']}",
+                "prompt": "Empty story-world environment and key hero prop plate, realistic interior lighting depth, clean full-bleed composition with zero characters and zero white borders.",
                 "aspectRatio": img_aspect,
+                "refRole": "scene_ref",
+                "seqId": tpl["seq_id"],
+            },
+        )
+        staging_ref = _mk_node(
+            "visual_asset",
+            600.0,
+            y_offset + 240.0,
+            260.0,
+            190.0,
+            {
+                "title": f"◇ 站位参考 · 空间调度与轴线图 · {tpl['seq_id']}",
+                "prompt": "Wide establishing blocking reference inside the empty scene plate showing exact left-right spatial positions and 180-degree eyeline axis of the characters.",
+                "aspectRatio": img_aspect,
+                "refRole": "staging_ref",
                 "seqId": tpl["seq_id"],
             },
         )
         director_prompt = _mk_node(
             "prompt",
-            0.0,
-            y_offset + 780.0,
+            600.0,
+            y_offset + 480.0,
             260.0,
             160.0,
             {
                 "title": f"✦ 导演风格指令 · {tpl['seq_id']}",
-                "prompt": "FLT-WARM-KODAK-2383 暖金胶片光影 | P01 0.0s双人冲突开场 | 180°带前景虚化肩膀过肩正反打(OTS) | 边干活边说话 | P10句尾留白≥0.45s",
+                "prompt": "FLT-WARM-KODAK-2383 暖金胶片光影 | P01 0.0s双人冲突开场 | 180°带前景虚化肩膀过肩正反打(OTS) | 四维参考(头像+三视图+场景+站位) | 3任务并行",
                 "seqId": tpl["seq_id"],
             },
         )
 
         created_edges = 0
-        created_nodes = 4
+        created_nodes = 7
 
         def _mk_edge(src_id: int, dst_id: int) -> None:
             nonlocal created_edges
             s.add(Edge(board_id=board_id, source_id=src_id, target_id=dst_id, kind="ref"))
             created_edges += 1
 
-        # Columns 2 & 3: Keyframes (x=420, optional End frame at x=715) -> Video shots (x=1040)
+        # Columns 2 & 3: Keyframes (x=960, optional End frame at x=1255) -> Video shots (x=1580)
         video_nodes: list[Node] = []
         row_step = 320.0
         for idx, st in enumerate(steps):
@@ -537,7 +745,7 @@ def apply_director_template(
 
             start_img = _mk_node(
                 "image",
-                420.0,
+                960.0,
                 row_y,
                 265.0,
                 185.0,
@@ -551,24 +759,28 @@ def apply_director_template(
             )
             created_nodes += 1
 
-            # Wire relevant Column-1 anchors
+            # Wire Column-1 anchors: Face + 3-View per role + Scene Ref + Staging Ref
             pt_upper = pt.upper()
             wired_any = False
             if "<PROTAGONIST>" in pt_upper or "PROTAGONIST" in pt_upper:
-                _mk_edge(protagonist.id, start_img.id)  # type: ignore[arg-type]
+                _mk_edge(protagonist_face.id, start_img.id)  # type: ignore[arg-type]
+                _mk_edge(protagonist_3view.id, start_img.id)  # type: ignore[arg-type]
                 wired_any = True
             if "<ANTAGONIST>" in pt_upper or "ANTAGONIST" in pt_upper:
-                _mk_edge(antagonist.id, start_img.id)  # type: ignore[arg-type]
+                _mk_edge(antagonist_face.id, start_img.id)  # type: ignore[arg-type]
+                _mk_edge(antagonist_3view.id, start_img.id)  # type: ignore[arg-type]
                 wired_any = True
             if not wired_any:
-                _mk_edge(protagonist.id, start_img.id)  # type: ignore[arg-type]
+                _mk_edge(protagonist_face.id, start_img.id)  # type: ignore[arg-type]
+                _mk_edge(protagonist_3view.id, start_img.id)  # type: ignore[arg-type]
             _mk_edge(scene_prop.id, start_img.id)  # type: ignore[arg-type]
+            _mk_edge(staging_ref.id, start_img.id)  # type: ignore[arg-type]
 
             end_img: Optional[Node] = None
             if is_fl:
                 end_img = _mk_node(
                     "image",
-                    715.0,
+                    1255.0,
                     row_y,
                     265.0,
                     185.0,
@@ -581,15 +793,17 @@ def apply_director_template(
                     },
                 )
                 created_nodes += 1
-                _mk_edge(protagonist.id, end_img.id)  # type: ignore[arg-type]
+                _mk_edge(protagonist_face.id, end_img.id)  # type: ignore[arg-type]
+                _mk_edge(protagonist_3view.id, end_img.id)  # type: ignore[arg-type]
                 _mk_edge(scene_prop.id, end_img.id)  # type: ignore[arg-type]
+                _mk_edge(staging_ref.id, end_img.id)  # type: ignore[arg-type]
 
             v_prompt_parts = [f"[{size} | {cam} | {dur_lbl}]", pt]
             if bridge and bridge.lower() != "end":
                 v_prompt_parts.append(f"Transition: {bridge}.")
             vid_node = _mk_node(
                 "video",
-                1040.0,
+                1580.0,
                 row_y,
                 285.0,
                 185.0,
@@ -608,11 +822,11 @@ def apply_director_template(
                 _mk_edge(end_img.id, vid_node.id)  # type: ignore[arg-type]
             video_nodes.append(vid_node)
 
-        # Column 4 (x=1440): Master Assembly node
+        # Column 4 (x=1960): Master Assembly node
         master_y = y_offset + max(0.0, (len(video_nodes) - 1) * row_step * 0.5)
         master_node = _mk_node(
             "video",
-            1440.0,
+            1960.0,
             master_y,
             320.0,
             225.0,

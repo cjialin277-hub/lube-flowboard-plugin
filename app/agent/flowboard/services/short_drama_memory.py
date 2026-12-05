@@ -353,8 +353,9 @@ async def mount_cole_family_cast_to_board(
     *,
     upload_to_flow: bool = True,
     roles: Optional[list[str]] = None,
+    include_3view: bool = True,
 ) -> dict[str, Any]:
-    """Mount Cole Family pure-white character anchor nodes into Column 1 (`x=0`) of `board_id`."""
+    """Mount cast pure-white headshot (x=0) & 3-view (x=290) nodes onto `board_id`."""
     project_id = effective_project_id()
     wanted_roles = {r.strip().lower() for r in (roles or []) if r.strip()}
 
@@ -370,48 +371,79 @@ async def mount_cole_family_cast_to_board(
             raise LookupError("board not found")
         existing_nodes = s.exec(select(Node).where(Node.board_id == board_id)).all()
 
-    # Upload/resolve media_ids first outside DB lock
-    resolved_media: dict[str, Optional[str]] = {}
+    # Upload/resolve both face headshot and full-body 3-view media_ids outside DB lock
+    resolved_face: dict[str, Optional[str]] = {}
+    resolved_3view: dict[str, Optional[str]] = {}
     for c in selected_cast:
-        mid = await upload_white_asset_to_flow_or_local(
+        role_name = c["role"]
+        resolved_face[role_name] = await upload_white_asset_to_flow_or_local(
             c["rel_face"],
-            c["role"],
+            f"{role_name}_face",
             project_id,
             upload_to_flow=upload_to_flow,
         )
-        resolved_media[c["role"]] = mid
+        if include_3view:
+            resolved_3view[role_name] = await upload_white_asset_to_flow_or_local(
+                c["rel_3view"],
+                f"{role_name}_3view",
+                project_id,
+                upload_to_flow=upload_to_flow,
+            )
+
+    def _find_character_node(
+        nodes: list[Node], role_name: str, idx: int, ref_role: str
+    ) -> Optional[Node]:
+        for n in nodes:
+            if n.type != "character":
+                continue
+            data = n.data or {}
+            node_ref = data.get("refRole")
+            node_role = str(data.get("roleName") or "").strip().lower()
+            title_str = str(data.get("title") or "")
+            if node_ref == ref_role and (
+                node_role == role_name.lower() or role_name.lower() in title_str.lower()
+            ):
+                return n
+        if ref_role == "character_face":
+            # Backwards-compatible fallback: match legacy single-node characters without refRole
+            for n in nodes:
+                if n.type != "character":
+                    continue
+                data = n.data or {}
+                if data.get("refRole") == "character_3view":
+                    continue
+                title_str = str(data.get("title") or "")
+                node_role = str(data.get("roleName") or "").strip().lower()
+                if (
+                    node_role == role_name.lower()
+                    or role_name.lower() in title_str.lower()
+                    or (idx == 0 and "主角锚点" in title_str)
+                    or (idx == 1 and "对手锚点" in title_str)
+                ):
+                    return n
+        return None
 
     with get_session() as s:
         existing_nodes = s.exec(select(Node).where(Node.board_id == board_id)).all()
         base_y = 0.0
         for idx, c in enumerate(selected_cast):
             role_name = c["role"]
-            mid = resolved_media.get(role_name)
+            row_y = round(base_y + idx * 240.0, 1)
+            mid = resolved_face.get(role_name)
             prompt_str = (
-                f"Pure #FFFFFF white studio portrait of {role_name}: {c['identity_lock']}, "
+                f"Pure #FFFFFF white studio portrait headshot of {role_name}: {c['identity_lock']}, "
                 f"{c['default_wardrobe']}. High facial clarity, neutral studio lighting."
             )
 
-            # Check if an existing character node on this board already represents this role
-            target_node: Optional[Node] = None
-            for n in existing_nodes:
-                if n.type == "character":
-                    title_str = str((n.data or {}).get("title") or "")
-                    if role_name.lower() in title_str.lower() or (
-                        idx == 0 and "主角锚点" in title_str
-                    ) or (
-                        idx == 1 and "对手锚点" in title_str
-                    ):
-                        target_node = n
-                        break
-
+            target_node = _find_character_node(existing_nodes, role_name, idx, "character_face")
             node_data = {
-                "title": f"◎ {c['title_zh']}",
+                "title": f"◎ {c['title_zh']} · 白底头像",
                 "prompt": prompt_str,
-                "aiBrief": f"{role_name} ({c['slot']}) · 纯白底锁脸锚点: {c['identity_lock']}",
-                "aspectRatio": "IMAGE_ASPECT_RATIO_SQUARE",
+                "aiBrief": f"{role_name} ({c['slot']}) · 纯白底锁脸头像: {c['identity_lock']}",
+                "aspectRatio": "IMAGE_ASPECT_RATIO_PORTRAIT_THREE_FOUR",
                 "roleName": role_name,
                 "roleSlot": c["slot"],
+                "refRole": "character_face",
                 "identityLock": c["identity_lock"],
                 **({"mediaId": mid} if mid else {}),
             }
@@ -430,7 +462,7 @@ async def mount_cole_family_cast_to_board(
                     short_id=generate_unique_short_id(s, board_id),
                     type="character",
                     x=0.0,
-                    y=round(base_y + idx * 235.0, 1),
+                    y=row_y,
                     w=260.0,
                     h=195.0,
                     status="done" if mid else "idle",
@@ -438,23 +470,74 @@ async def mount_cole_family_cast_to_board(
                 )
                 s.add(node_obj)
                 s.flush()
+                existing_nodes.append(node_obj)
 
-            mounted.append(
-                {
-                    "node_id": node_obj.id,
-                    "short_id": node_obj.short_id,
-                    "role": role_name,
-                    "title": node_data["title"],
-                    "media_id": mid,
-                    "identity_lock": c["identity_lock"],
+            three_view_node_id: Optional[int] = None
+            three_view_short_id: Optional[str] = None
+            three_view_mid = resolved_3view.get(role_name) if include_3view else None
+            if include_3view:
+                v_prompt = (
+                    f"Pure #FFFFFF solid white seamless studio turnaround three-view (front, 90-degree profile, back) "
+                    f"of {role_name}: {c['identity_lock']}, {c['default_wardrobe']}."
+                )
+                v_node = _find_character_node(existing_nodes, role_name, idx, "character_3view")
+                v_data = {
+                    "title": f"◎ {role_name} · 白底三视图 (3-View)",
+                    "prompt": v_prompt,
+                    "aiBrief": f"{role_name} ({c['slot']}) · 全身白底三视图体型服装锁",
+                    "aspectRatio": "IMAGE_ASPECT_RATIO_PORTRAIT_THREE_FOUR",
+                    "roleName": role_name,
+                    "roleSlot": c["slot"],
+                    "refRole": "character_3view",
+                    "identityLock": c["identity_lock"],
+                    **({"mediaId": three_view_mid} if three_view_mid else {}),
                 }
-            )
+                if v_node is not None:
+                    merged_v = dict(v_node.data or {})
+                    merged_v.update(v_data)
+                    v_node.data = merged_v
+                    v_node.status = "done" if three_view_mid else v_node.status
+                    s.add(v_node)
+                    s.flush()
+                    v_obj = v_node
+                else:
+                    v_obj = Node(
+                        board_id=board_id,
+                        short_id=generate_unique_short_id(s, board_id),
+                        type="character",
+                        x=290.0,
+                        y=row_y,
+                        w=260.0,
+                        h=195.0,
+                        status="done" if three_view_mid else "idle",
+                        data=v_data,
+                    )
+                    s.add(v_obj)
+                    s.flush()
+                    existing_nodes.append(v_obj)
+                three_view_node_id = v_obj.id
+                three_view_short_id = v_obj.short_id
+
+            entry: dict[str, Any] = {
+                "node_id": node_obj.id,
+                "short_id": node_obj.short_id,
+                "role": role_name,
+                "title": node_data["title"],
+                "media_id": mid,
+                "identity_lock": c["identity_lock"],
+            }
+            if include_3view:
+                entry["three_view_node_id"] = three_view_node_id
+                entry["three_view_short_id"] = three_view_short_id
+                entry["three_view_media_id"] = three_view_mid
+            mounted.append(entry)
         s.commit()
 
     return {
         "ok": True,
         "board_id": board_id,
         "project_id": project_id,
+        "include_3view": include_3view,
         "mounted_count": len(mounted),
         "characters": mounted,
     }

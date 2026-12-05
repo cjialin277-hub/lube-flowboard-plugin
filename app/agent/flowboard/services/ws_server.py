@@ -24,14 +24,15 @@ logger = logging.getLogger(__name__)
 
 
 async def _handler(websocket) -> None:
-    flow_client.set_extension(websocket)
-    logger.info("extension connected from %s", getattr(websocket, "remote_address", "?"))
+    flow_client.add_extension(websocket)
+    logger.info("extension connected from %s (total=%d)", getattr(websocket, "remote_address", "?"), len(flow_client._extensions))
 
     # Hand the extension the secret it needs to authenticate HTTP callbacks.
     try:
         await websocket.send(
             json.dumps({"type": "callback_secret", "secret": flow_client.callback_secret})
         )
+        await websocket.send(json.dumps({"type": "please_report_projects"}))
     except Exception:  # noqa: BLE001
         logger.exception("failed to send callback_secret")
 
@@ -43,14 +44,14 @@ async def _handler(websocket) -> None:
                 logger.warning("invalid JSON from extension")
                 continue
             try:
-                await flow_client.handle_message(data)
+                await flow_client.handle_message(data, ws=websocket)
             except Exception:  # noqa: BLE001
                 logger.exception("error handling extension message")
     except websockets.ConnectionClosed:
         pass
     finally:
-        flow_client.clear_extension()
-        logger.info("extension disconnected")
+        flow_client.remove_extension(websocket)
+        logger.info("extension disconnected (remaining=%d)", len(flow_client._extensions))
 
 
 async def run_ws_server() -> None:

@@ -49,6 +49,8 @@ RPC_PROJECT_MEDIA = "Zzl0ze"
 RPC_MEDIA = "as29s"
 RPC_UPLOAD_IMAGE = "maseQ"
 RPC_UPSCALE_IMAGE = "SPrCad"
+RPC_UPSCALE_VIDEO = "p0UkFb"
+RPC_MODEL_CONFIG = "HTrJv"
 
 CAPTCHA_IMAGE = "IMAGE_GENERATION"
 CAPTCHA_VIDEO = "VIDEO_GENERATION"
@@ -145,6 +147,7 @@ FULL_FRAME_CROP = [None, 0.0038759689922481244, 1, 0.9961240310077519]
 REF_TYPE_IMAGE = 1
 BASE_TYPE_IMAGE = 2
 IMAGE_UPSCALE_RESOLUTIONS = {"2K": 1, "4K": 2}
+VIDEO_UPSCALE_RESOLUTIONS = {"720P": 1, "1080P": 2, "4K": 3}
 
 
 class RpcError(RuntimeError):
@@ -556,6 +559,45 @@ def media_request(media_id: str) -> str:
     return build_envelope(RPC_MEDIA, [media_id])
 
 
+def model_config_request() -> str:
+    """Read-only Flow model catalog RPC (``HTrJv``)."""
+    return build_envelope(RPC_MODEL_CONFIG, [])
+
+
+def video_upscale_request(
+    source_media_id: str,
+    project_id: str,
+    *,
+    aspect: Any = VIDEO_ASPECT_LANDSCAPE,
+    resolution: str = "1080p",
+    model_key: str,
+    workflow_id: Optional[str] = None,
+) -> str:
+    """Build Flow native video upscaler submit (RPC ``p0UkFb``, 0 credits for 1080p).
+
+    Verified from Flow's ``AiSandboxAngularFrontend`` ``_.oSa`` / ``_.Ny`` protobuf:
+      - field 1 (idx 0): ``[None, source_media_id]`` (``vM``)
+      - field 3 (idx 2): ``aspectRatio`` (1=portrait 9:16, 2=landscape 16:9)
+      - field 5 (idx 4): ``_.Dy`` metadata ``[None, workflow_id, None, None, client_uuid]``
+      - field 7 (idx 6): ``resolution`` (2=1080p, 3=4K)
+      - field 32 (idx 31): upsampler ``model_key`` from ``HTrJv`` catalog
+    """
+    key = str(resolution).strip().upper()
+    if key not in VIDEO_UPSCALE_RESOLUTIONS:
+        raise ValueError("video upscale resolution must be 720p, 1080p or 4K")
+    res_code = VIDEO_UPSCALE_RESOLUTIONS[key]
+    req_item: list[Any] = [None] * 32
+    req_item[0] = [None, str(source_media_id)]
+    req_item[2] = resolve_video_aspect(aspect)
+    req_item[4] = [None, workflow_id, None, None, _client_uuid()]
+    req_item[6] = res_code
+    req_item[31] = str(model_key)
+    return build_envelope(
+        RPC_UPSCALE_VIDEO,
+        [[req_item], _context(project_id), [_client_uuid()]],
+    )
+
+
 # ── response readers ─────────────────────────────────────────────────────────
 
 def _walk_strings(node: Any):
@@ -715,3 +757,46 @@ def read_media_urls(payload: Any, media_id: str) -> MediaUrls:
         elif MEDIA_HOST + "/image/" in text and image is None:
             image = text
     return MediaUrls(media_id=media_id, video=video, image=image)
+
+
+def read_workflow_id(payload: Any) -> Optional[str]:
+    """Read field 3 (``_.ox.Xd()`` = workflowId) from an ``as29s`` media payload."""
+    if isinstance(payload, list) and len(payload) > 2 and isinstance(payload[2], str) and payload[2]:
+        return payload[2]
+    return None
+
+
+def read_upsample_media_ids(payload: Any) -> list[str]:
+    """Read field 4 (``_.Fy.Qe()`` = ``_.ox[]``) media ids from a ``p0UkFb`` response."""
+    records = payload[3] if isinstance(payload, list) and len(payload) > 3 else None
+    out: list[str] = []
+    if isinstance(records, list):
+        for rec in records:
+            if isinstance(rec, list) and rec and isinstance(rec[0], str) and rec[0]:
+                out.append(rec[0])
+    return out
+
+
+def extract_video_upsamplers(config_payload: Any) -> list[dict[str, Any]]:
+    """Extract video upsampler usages from ``HTrJv`` model config payload."""
+    found: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for node in _walk_lists(config_payload):
+        # Match usage-like objects: string key at idx 0 or containing upsamp/1080p/4k
+        if not node or not isinstance(node[0], str):
+            continue
+        key = node[0]
+        low = key.lower()
+        if any(tok in low for tok in ("upsamp", "upscal", "1080p", "4k")) and key not in seen:
+            # Verify it looks like a model usage key (snake_case identifier)
+            if re.fullmatch(r"[a-zA-Z0-9_-]{4,80}", key):
+                seen.add(key)
+                # Collect integer capability tags & aspect ints present inside this usage subtree
+                caps: list[int] = []
+                if len(node) > 7 and isinstance(node[7], list):
+                    for sub in _walk_lists(node[7]):
+                        for x in sub:
+                            if isinstance(x, int) and x not in caps:
+                                caps.append(x)
+                found.append({"key": key, "caps": caps, "raw_len": len(node)})
+    return found

@@ -1093,6 +1093,109 @@ class FlowSDK:
         )
         return fb.read_media_urls(payload, media_id)
 
+    async def get_media_urls(self, media_id: str) -> Any:
+        return await self._media_urls(media_id)
+
+    async def get_model_config(self, *, force: bool = False) -> Any:
+        """Fetch and cache Google Flow's read-only model catalog (RPC ``HTrJv``)."""
+        cached = getattr(self, "_model_config_cache", None)
+        if cached is not None and not force:
+            return cached
+        payload = await self._payload(
+            fb.RPC_MODEL_CONFIG, fb.model_config_request(), timeout=60.0
+        )
+        self._model_config_cache = payload
+        return payload
+
+    async def resolve_video_upsampler_key(
+        self,
+        *,
+        resolution: str = "1080p",
+        aspect_ratio: str = "VIDEO_ASPECT_RATIO_PORTRAIT",
+    ) -> str:
+        """Pick Flow's active video upsampler model key from ``HTrJv``."""
+        res_upper = str(resolution or "1080p").strip().upper()
+        want_cap = 15 if res_upper == "1080P" else (16 if res_upper == "4K" else 21)
+        want_portrait = "PORTRAIT" in str(aspect_ratio or "").upper()
+        cfg = await self.get_model_config()
+        upsamplers = fb.extract_video_upsamplers(cfg)
+        # Prefer entries carrying the exact capability code (15=1080p, 16=4K, 21=720p)
+        by_cap = [u for u in upsamplers if want_cap in (u.get("caps") or [])]
+        candidates = by_cap or [
+            u for u in upsamplers
+            if ("1080" in u["key"].lower() if res_upper == "1080P" else "4k" in u["key"].lower())
+        ] or upsamplers
+        if not candidates:
+            raise fb.FlowBatchError(f"no video upsampler model found in HTrJv for {resolution}")
+        if want_portrait:
+            for u in candidates:
+                if "portrait" in u["key"].lower():
+                    return u["key"]
+        else:
+            for u in candidates:
+                if "portrait" not in u["key"].lower():
+                    return u["key"]
+        return candidates[0]["key"]
+
+    async def upscale_video(
+        self,
+        source_media_id: str,
+        project_id: str,
+        *,
+        aspect_ratio: str = "VIDEO_ASPECT_RATIO_PORTRAIT",
+        resolution: str = "1080p",
+        model_key: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """Trigger Google Flow native cloud video upscaling (RPC ``p0UkFb``, 0 credits for 1080p)."""
+        src_mid = str(source_media_id or "").strip()
+        if not src_mid:
+            return {"raw": None, "error": "missing_source_media_id"}
+        try:
+            pid = self._project_id(project_id)
+            workflow_id: Optional[str] = None
+            try:
+                src_payload = await self._payload(
+                    fb.RPC_MEDIA, fb.media_request(src_mid), timeout=60.0
+                )
+                workflow_id = fb.read_workflow_id(src_payload)
+            except Exception as exc:
+                logger.warning("upscale_video: workflow_id lookup skipped for %s (%s)", src_mid, exc)
+            mkey = (model_key or "").strip() or await self.resolve_video_upsampler_key(
+                resolution=resolution, aspect_ratio=aspect_ratio
+            )
+            freq = fb.video_upscale_request(
+                src_mid,
+                pid,
+                aspect=aspect_ratio,
+                resolution=resolution,
+                model_key=mkey,
+                workflow_id=workflow_id,
+            )
+            payload = await self._payload(
+                fb.RPC_UPSCALE_VIDEO, freq, fb.CAPTCHA_VIDEO, timeout=120.0
+            )
+            upscaled_mids = fb.read_upsample_media_ids(payload)
+            op_names: list[str] = []
+            try:
+                op = fb.read_operation(payload)
+                if op.operation_id:
+                    self._remember_operation(op.operation_id, pid)
+                    op_names.append(op.operation_id)
+            except Exception:
+                pass
+            if not upscaled_mids and not op_names:
+                raise fb.FlowBatchError("p0UkFb returned neither upscaled media id nor operation id")
+            return {
+                "raw": {"status": 200, "payload_len": len(payload) if isinstance(payload, list) else 0},
+                "operation_names": op_names,
+                "upscaled_media_ids": upscaled_mids,
+                "model": mkey,
+                "resolution": resolution,
+                "workflow_id": workflow_id,
+            }
+        except Exception as exc:
+            return _batch_failure(exc)
+
     # ── image upload (maseQ) ───────────────────────────────────────────────
     async def upload_image(
         self,

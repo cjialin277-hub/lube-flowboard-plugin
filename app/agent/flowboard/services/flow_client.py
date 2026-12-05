@@ -27,10 +27,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import secrets
 import time
 import uuid
 from typing import Any, Optional
+
+_UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
 
 import httpx
 
@@ -56,7 +59,13 @@ class FlowClient:
 
     def __init__(self) -> None:
         self._ws: Optional[Any] = None
+        self._extensions: dict[int, Any] = {}
+        self._ext_projects: dict[int, set[str]] = {}
+        self._uuid_ws: dict[str, int] = {}
+        self._last_routed_ws: Optional[Any] = None
+        self._send_lock = asyncio.Lock()
         self._pending: dict[str, asyncio.Future] = {}
+        self._pending_ws: dict[str, int] = {}
         self._callback_secret: str = secrets.token_urlsafe(32)
 
         self._token_captured_at: Optional[float] = None
@@ -90,17 +99,50 @@ class FlowClient:
     # ── connection ─────────────────────────────────────────────────────────
     @property
     def connected(self) -> bool:
-        return self._ws is not None
+        return bool(self._extensions) or self._ws is not None
 
     @property
     def callback_secret(self) -> str:
         return self._callback_secret
 
-    def set_extension(self, ws: Any) -> None:
+    def add_extension(self, ws: Any) -> None:
+        wid = id(ws)
+        self._extensions[wid] = ws
+        self._ext_projects.setdefault(wid, set())
         self._ws = ws
+
+    def remove_extension(self, ws: Any) -> None:
+        wid = id(ws)
+        self._extensions.pop(wid, None)
+        self._ext_projects.pop(wid, None)
+        if self._last_routed_ws is ws:
+            self._last_routed_ws = None
+        for u, owner in list(self._uuid_ws.items()):
+            if owner == wid:
+                self._uuid_ws.pop(u, None)
+        if self._ws is ws:
+            self._ws = next(reversed(self._extensions.values()), None) if self._extensions else None
+        for req_id, owner_wid in list(self._pending_ws.items()):
+            if owner_wid == wid:
+                self._pending_ws.pop(req_id, None)
+                fut = self._pending.pop(req_id, None)
+                if fut and not fut.done():
+                    fut.set_exception(ConnectionError("extension_disconnected"))
+        if not self._extensions and self._ws is None:
+            self._flow_key_present = False
+            self._flow_key = None
+            self._user_info = None
+            self._paygate_tier = None
+            self._sku = None
+            self._credits = None
+
+    def set_extension(self, ws: Any) -> None:
+        self.add_extension(ws)
 
     def clear_extension(self) -> None:
         self._ws = None
+        self._extensions.clear()
+        self._ext_projects.clear()
         self._flow_key_present = False
         self._flow_key = None
         # Drop the cached identity + tier — next reconnect will replay.
@@ -112,6 +154,46 @@ class FlowClient:
             if not fut.done():
                 fut.set_exception(ConnectionError("extension_disconnected"))
         self._pending.clear()
+        self._pending_ws.clear()
+
+    def _pick_extension(self, params: dict) -> Optional[Any]:
+        """Route to the Chrome profile extension whose open Flow tab matches a UUID in params."""
+        if not self._extensions:
+            return self._ws
+        if len(self._extensions) == 1:
+            return next(iter(self._extensions.values()))
+        # Extract candidate UUIDs from freq / url / body / project_id
+        haystack_parts = []
+        for k in ("project_id", "freq", "url", "match"):
+            v = params.get(k)
+            if isinstance(v, str) and v:
+                haystack_parts.append(v)
+        body = params.get("body")
+        if body is not None:
+            try:
+                haystack_parts.append(body if isinstance(body, str) else json.dumps(body))
+            except Exception:
+                pass
+        uuids = {m.lower() for m in _UUID_RE.findall(" ".join(haystack_parts))}
+        if uuids:
+            # Priority 1: explicit project_id match
+            for wid, ws in self._extensions.items():
+                if self._ext_projects.get(wid, set()) & uuids:
+                    self._last_routed_ws = ws
+                    return ws
+            # Priority 1b: sticky operation/media UUID match (keeps video polls on same Chrome profile!)
+            for u in uuids:
+                owner_wid = self._uuid_ws.get(u)
+                if owner_wid and owner_wid in self._extensions:
+                    return self._extensions[owner_wid]
+            # Priority 2: exclusion fallback (if some extensions reported their tabs and none
+            # matched, route to a connected extension that hasn't reported yet, e.g. older SW)
+            unreported = [ws for wid, ws in self._extensions.items() if not self._ext_projects.get(wid)]
+            if unreported:
+                return unreported[-1]
+        if self._last_routed_ws is not None and id(self._last_routed_ws) in self._extensions:
+            return self._last_routed_ws
+        return self._ws or next(reversed(self._extensions.values()))
 
     @property
     def user_info(self) -> Optional[dict]:
@@ -203,8 +285,15 @@ class FlowClient:
         return True
 
     # ── inbound handling ───────────────────────────────────────────────────
-    async def handle_message(self, data: dict) -> None:
+    async def handle_message(self, data: dict, ws: Optional[Any] = None) -> None:
         t = data.get("type")
+        if t == "flow_projects":
+            pids = data.get("project_ids") or []
+            if ws is not None and isinstance(pids, list):
+                cleaned = {str(p).lower() for p in pids if isinstance(p, str) and p}
+                self._ext_projects[id(ws)] = cleaned
+                logger.info("flow_projects from ext=%s: %s", id(ws), sorted(cleaned))
+            return
         if t == "extension_ready":
             self._flow_key_present = bool(data.get("flowKeyPresent"))
             logger.info("extension_ready flowKeyPresent=%s", self._flow_key_present)
@@ -270,6 +359,18 @@ class FlowClient:
         return True
 
     def _resolve(self, req_id: str, data: dict) -> None:
+        owner_wid = self._pending_ws.pop(req_id, None)
+        if owner_wid and owner_wid in self._extensions:
+            try:
+                raw_txt = json.dumps(data)
+                for u in _UUID_RE.findall(raw_txt):
+                    self._uuid_ws[u.lower()] = owner_wid
+                if len(self._uuid_ws) > 4000:
+                    # Trim oldest half to keep memory bounded
+                    for k in list(self._uuid_ws.keys())[:2000]:
+                        self._uuid_ws.pop(k, None)
+            except Exception:
+                pass
         fut = self._pending.pop(req_id, None)
         if not fut or fut.done():
             return
@@ -301,7 +402,10 @@ class FlowClient:
         if not self.connected or self._ws is None:
             return False
         try:
-            await self._ws.send(json.dumps(message))
+            async with self._send_lock:
+                if self._ws is None:
+                    return False
+                await self._ws.send(json.dumps(message))
             return True
         except Exception as exc:  # noqa: BLE001
             logger.warning("notify failed: %s", exc)
@@ -318,20 +422,28 @@ class FlowClient:
 
         payload = {"id": req_id, "method": method, "params": params}
         try:
-            await self._ws.send(json.dumps(payload))
+            async with self._send_lock:
+                target_ws = self._pick_extension(params)
+                if target_ws is None:
+                    raise ConnectionError("extension_disconnected")
+                self._pending_ws[req_id] = id(target_ws)
+                await target_ws.send(json.dumps(payload))
             return await asyncio.wait_for(fut, timeout=timeout or self.DEFAULT_TIMEOUT)
         except asyncio.TimeoutError:
             self._pending.pop(req_id, None)
+            self._pending_ws.pop(req_id, None)
             self._failed_count += 1
             self._last_error = "timeout"
             return {"error": "timeout"}
         except ConnectionError as exc:
             self._pending.pop(req_id, None)
+            self._pending_ws.pop(req_id, None)
             self._failed_count += 1
             self._last_error = str(exc)
             return {"error": str(exc)}
         except Exception as exc:  # noqa: BLE001
             self._pending.pop(req_id, None)
+            self._pending_ws.pop(req_id, None)
             self._failed_count += 1
             self._last_error = str(exc)
             return {"error": str(exc)}
@@ -435,6 +547,8 @@ class FlowClient:
         )
         return {
             "connected": self.connected,
+            "extensions_count": len(self._extensions),
+            "extension_projects": {str(k): sorted(v) for k, v in self._ext_projects.items()},
             "flow_key_present": self._flow_key_present,
             "token_age_s": token_age,
             "pending": len(self._pending),
