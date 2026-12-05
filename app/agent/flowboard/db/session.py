@@ -8,7 +8,7 @@ from flowboard.config import DB_PATH
 engine = create_engine(
     f"sqlite:///{DB_PATH}",
     echo=False,
-    connect_args={"check_same_thread": False},
+    connect_args={"check_same_thread": False, "timeout": 15.0},
 )
 
 
@@ -16,6 +16,8 @@ engine = create_engine(
 def _enable_sqlite_fk(dbapi_conn, _connection_record) -> None:
     cur = dbapi_conn.cursor()
     cur.execute("PRAGMA foreign_keys=ON")
+    cur.execute("PRAGMA journal_mode=WAL")
+    cur.execute("PRAGMA busy_timeout=5000")
     cur.close()
 
 
