@@ -123,9 +123,13 @@ async def flowboard_mount_cast(
     board_id: int,
     roles: Optional[list[str]] = None,
     upload_to_flow: bool = True,
+    include_3view: bool = True,
 ) -> dict[str, Any]:
-    """一键在画布挂载 Cole 家族白底角色锚点并同步至 Flow 项目（0 积分）。"""
-    body: dict[str, Any] = {"upload_to_flow": upload_to_flow}
+    """一键在画布挂载 Cole 家族白底头像 + 白底三视图角色锚点并同步至 Flow 项目（0 积分）。"""
+    body: dict[str, Any] = {
+        "upload_to_flow": upload_to_flow,
+        "include_3view": include_3view,
+    }
     if roles is not None:
         body["roles"] = roles
     return await _api(
@@ -233,8 +237,8 @@ async def flowboard_generate_image(
     """提交分镜/角色静帧生成。Flow NANO_BANANA_PRO 为 0 积分；MJ 直连付费网关触发先报价确认闸门。"""
     if str(image_model).upper() == "NANO_BANANA_2":
         return {"ok": False, "error": "NANO_BANANA_2 已退役，请使用 NANO_BANANA_PRO"}
-    if ref_media_ids and len(ref_media_ids) > 4:
-        return {"ok": False, "error": f"ref_media_ids 数量为 {len(ref_media_ids)}，超过单镜 4 张防污染上限"}
+    if ref_media_ids and len(ref_media_ids) > 10:
+        return {"ok": False, "error": f"ref_media_ids 数量为 {len(ref_media_ids)}，超过单镜 10 张上限"}
     if variant_count < 1 or variant_count > 4:
         return {"ok": False, "error": "variant_count 必须在 1～4 之间"}
 
@@ -312,8 +316,8 @@ async def flowboard_generate_video(
     quote_token: Optional[str] = None,
 ) -> dict[str, Any]:
     """提交视频生成（Veo 3.1 / Omni Flash / 首尾帧）。消耗积分操作强制走先报价确认闸门；dry_run=True 为 0 积分演练。"""
-    if ref_media_ids and len(ref_media_ids) > 4:
-        return {"ok": False, "error": f"ref_media_ids 数量为 {len(ref_media_ids)}，超过单镜 4 张上限"}
+    if ref_media_ids and len(ref_media_ids) > 10:
+        return {"ok": False, "error": f"ref_media_ids 数量为 {len(ref_media_ids)}，超过单镜 10 张上限"}
 
     if mode == "gen_video" and not (start_media_id and start_media_id.strip()):
         return {"ok": False, "error": "mode='gen_video' 必须传入 start_media_id"}
@@ -361,8 +365,8 @@ async def flowboard_generate_video(
                 in_flight = [
                     r for r in (active.get("items") or []) if str(r.get("type", "")).startswith("gen_video")
                 ]
-                if in_flight:
-                    active_warning = f"当前画布已有 {len(in_flight)} 条视频任务运行中，建议遵守单镜顺序投递防风控。"
+                if len(in_flight) >= 3:
+                    active_warning = f"当前画布已有 {len(in_flight)} 条视频任务运行中（已达 3 任务并行上限），新任务将自动排队依次执行。"
             return {
                 "ok": False,
                 "status": "quote_required",
