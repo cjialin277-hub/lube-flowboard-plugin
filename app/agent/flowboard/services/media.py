@@ -26,8 +26,8 @@ logger = logging.getLogger(__name__)
 MEDIA_CACHE_DIR = STORAGE_DIR / "media"
 MEDIA_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
-# Media id is a hex-with-dashes UUID in the GCS path.
-_MEDIA_ID_RE = re.compile(r"^[0-9a-fA-F-]{1,64}$")
+# Media id is a hex-with-dashes UUID (optionally suffixed with `_upsampled` for 1080p/4K cloud upscales).
+_MEDIA_ID_RE = re.compile(r"^[0-9a-fA-F_a-zA-Z-]{1,96}$")
 
 # Allowed URL prefixes. Google Flow serves user-generated media from its
 # `flow-content.google` CDN (signed with short-TTL query params). The response
