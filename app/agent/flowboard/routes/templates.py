@@ -28,6 +28,7 @@ class ApplyTemplateBody(BaseModel):
 class MountCastBody(BaseModel):
     upload_to_flow: bool = True
     roles: Optional[list[str]] = None
+    include_3view: bool = True
 
 
 @router.get("/api/director-templates")
@@ -57,6 +58,7 @@ async def post_mount_short_drama_cast(
             board_id,
             upload_to_flow=body.upload_to_flow,
             roles=body.roles,
+            include_3view=body.include_3view,
         )
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc

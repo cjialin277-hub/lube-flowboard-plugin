@@ -52,6 +52,18 @@ def get_media_status(media_id: str):
     return media_service.status(media_id)
 
 
+@api_router.get("/_flow_model_config")
+async def flow_model_config():
+    """Read-only diagnostic returning live video upsampler model keys from Flow ``HTrJv``."""
+    from flowboard.services import flow_batch as fb
+    from flowboard.services.flow_sdk import get_flow_sdk
+
+    sdk = get_flow_sdk()
+    cfg = await sdk.get_model_config(force=True)
+    upsamplers = fb.extract_video_upsamplers(cfg)
+    return {"upsamplers": upsamplers, "count": len(upsamplers)}
+
+
 @api_router.get("/_debug/assets")
 def debug_assets():
     """Dev-only dump of every Asset row so we can see what URLs the extension

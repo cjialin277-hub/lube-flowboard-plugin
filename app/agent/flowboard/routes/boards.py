@@ -259,6 +259,7 @@ class AssembleMasterBody(BaseModel):
     export_jianying: bool = True
     copy_to_jianying_dir: bool = True
     bgm_path: Optional[str] = None
+    trim_dead_air: bool = True
 
 
 @router.post("/{board_id}/assemble-master")
@@ -277,6 +278,7 @@ async def assemble_master(
             export_jianying=opts.export_jianying,
             copy_to_jianying_dir=opts.copy_to_jianying_dir,
             bgm_path=opts.bgm_path,
+            trim_dead_air=opts.trim_dead_air,
         )
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
