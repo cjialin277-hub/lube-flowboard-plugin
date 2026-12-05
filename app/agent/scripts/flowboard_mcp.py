@@ -452,11 +452,13 @@ async def flowboard_assemble_master(
     export_jianying: bool = True,
     copy_to_jianying_dir: bool = True,
     bgm_path: Optional[str] = None,
+    trim_dead_air: bool = True,
 ) -> dict[str, Any]:
-    """按 1.0x 原生帧率汇总画布成片（+4dB 人声、BGM 闪避、0 死帧）并导出剪映草稿（0 积分）。"""
+    """按 1.0x 原生帧率汇总画布成片（默认自动掐头去尾快剪、+4dB 人声、BGM 闪避、0 死帧）并导出剪映草稿（0 积分）。"""
     body: dict[str, Any] = {
         "export_jianying": export_jianying,
         "copy_to_jianying_dir": copy_to_jianying_dir,
+        "trim_dead_air": trim_dead_air,
     }
     if bgm_path:
         body["bgm_path"] = bgm_path
