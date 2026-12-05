@@ -1010,6 +1010,80 @@ async def _handle_gen_video_first_last(params: dict) -> tuple[dict, Optional[str
     )
 
 
+async def _handle_upscale_video(params: dict) -> tuple[dict, Optional[str]]:
+    """Native Google Flow cloud video upscaling (RPC ``p0UkFb``, 0 credits for 1080p)."""
+    from flowboard.services.flow_sdk import is_valid_project_id
+
+    source_media_id = params.get("source_media_id") or params.get("media_id")
+    project_id = params.get("project_id")
+    aspect = params.get("aspect_ratio") or "VIDEO_ASPECT_RATIO_PORTRAIT"
+    resolution = str(params.get("resolution") or "1080p").strip()
+    model_key = params.get("model_key")
+    rid = params.get("__request_id")
+
+    if not isinstance(source_media_id, str) or not source_media_id.strip():
+        return {}, "missing_source_media_id"
+    if not isinstance(project_id, str) or not project_id.strip():
+        return {}, "missing_project_id"
+    project_id = project_id.strip()
+    if not is_valid_project_id(project_id):
+        return {}, "invalid_project_id"
+
+    sdk = get_flow_sdk()
+    dispatch = await sdk.upscale_video(
+        source_media_id.strip(),
+        project_id,
+        aspect_ratio=aspect,
+        resolution=resolution,
+        model_key=model_key if isinstance(model_key, str) and model_key.strip() else None,
+    )
+    if dispatch.get("error"):
+        return dispatch, str(dispatch["error"])[:200]
+
+    upscaled_mids = dispatch.get("upscaled_media_ids") or []
+    op_names = dispatch.get("operation_names") or []
+
+    # Fast path: p0UkFb returns the upscaled media_id directly in field 4 (Qe()).
+    # Poll as29s directly every 4s until Flow finishes encoding and publishes the signed /video/ URL.
+    if upscaled_mids:
+        target_mid = upscaled_mids[0]
+        video_url: Optional[str] = None
+        for _ in range(90):
+            if _is_request_canceled(rid):
+                return {"raw_dispatch": dispatch, "canceled": True}, "canceled"
+            try:
+                urls = await sdk.get_media_urls(target_mid)
+                if urls.video:
+                    video_url = urls.video
+                    break
+            except Exception as exc:
+                logger.debug("upscale_video poll as29s(%s) not ready: %s", target_mid, exc)
+            await asyncio.sleep(4.0)
+        if not video_url:
+            return {"raw_dispatch": dispatch, "upscaled_media_ids": upscaled_mids}, "timeout_waiting_video"
+        entry = {"media_id": target_mid, "url": video_url, "mediaType": "video"}
+        media_service.ingest_urls([entry])
+        try:
+            await media_service.fetch_and_cache(target_mid)
+        except Exception as exc:
+            logger.warning("upscale_video eager cache failed for %s: %s", target_mid, exc)
+        return (
+            {
+                "raw_dispatch": dispatch,
+                "media_ids": [target_mid],
+                "media_entries": [entry],
+                "resolution": resolution,
+                "model": dispatch.get("model"),
+                "source_media_id": source_media_id.strip(),
+            },
+            None,
+        )
+
+    return await _poll_and_ingest_omni_ops(
+        sdk, dispatch, rid=rid, duration_s=8
+    )
+
+
 _DEFAULT_HANDLERS: dict[str, Handler] = {
     "proxy": _handle_proxy,
     "create_project": _handle_create_project,
@@ -1018,6 +1092,7 @@ _DEFAULT_HANDLERS: dict[str, Handler] = {
     "gen_video_omni": _handle_gen_video_omni,
     "gen_video_first_last": _handle_gen_video_first_last,
     "edit_image": _handle_edit_image,
+    "upscale_video": _handle_upscale_video,
 }
 
 
@@ -1302,29 +1377,46 @@ def _commit_settlement(
 
 
 class WorkerController:
-    """Single-consumer async queue worker."""
+    """Multi-consumer async queue worker with bounded concurrency."""
 
-    def __init__(self, handlers: Optional[dict[str, Handler]] = None) -> None:
+    def __init__(
+        self,
+        handlers: Optional[dict[str, Handler]] = None,
+        max_concurrency: Optional[int] = None,
+    ) -> None:
         self._queue: asyncio.Queue[int] = asyncio.Queue()
         self._handlers = dict(handlers or _DEFAULT_HANDLERS)
         self._shutdown = asyncio.Event()
         self._active = 0
         self._started_at: Optional[float] = None
+        self._max_concurrency = max(
+            1,
+            int(
+                max_concurrency
+                if max_concurrency is not None
+                else config.WORKER_CONCURRENCY
+            ),
+        )
 
     # ── enqueue ────────────────────────────────────────────────────────────
     def enqueue(self, request_id: int) -> None:
         self._queue.put_nowait(request_id)
 
     # ── lifecycle ──────────────────────────────────────────────────────────
-    async def start(self) -> None:
-        self._started_at = time.time()
-        logger.info("worker started")
+    async def _consumer_loop(self, slot_idx: int) -> None:
         while not self._shutdown.is_set():
             try:
                 rid = await asyncio.wait_for(self._queue.get(), timeout=0.5)
             except asyncio.TimeoutError:
                 continue
             await self._process_one(rid)
+
+    async def start(self) -> None:
+        self._started_at = time.time()
+        logger.info("worker started (max_concurrency=%d)", self._max_concurrency)
+        await asyncio.gather(
+            *(self._consumer_loop(i) for i in range(self._max_concurrency))
+        )
 
     def request_shutdown(self) -> None:
         self._shutdown.set()
@@ -1333,6 +1425,10 @@ class WorkerController:
         # Wait for any in-flight task to finish.
         while self._active > 0:
             await asyncio.sleep(0.05)
+
+    @property
+    def max_concurrency(self) -> int:
+        return self._max_concurrency
 
     @property
     def active_count(self) -> int:
