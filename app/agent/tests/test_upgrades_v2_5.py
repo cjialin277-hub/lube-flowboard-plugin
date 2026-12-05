@@ -186,13 +186,25 @@ async def test_dry_run_first_last_and_tail_frame_and_assemble_master(client, tmp
     assert asm["thumbnail_media_id"] is not None
     assert Path(asm["master_file_path"]).is_file()
     draft_dir = Path(asm["jianying_draft_path"])
+    assert (draft_dir / "draft_info.json").is_file()
     assert (draft_dir / "draft_content.json").is_file()
     assert (draft_dir / "draft_meta_info.json").is_file()
-    draft_json = json.loads((draft_dir / "draft_content.json").read_text(encoding="utf-8"))
+    assert (draft_dir / "Resources" / "local" / "1.mp4").is_file()
+    assert (draft_dir / "Resources" / "local" / "2.mp4").is_file()
+    draft_json = json.loads((draft_dir / "draft_info.json").read_text(encoding="utf-8"))
+    meta_json = json.loads((draft_dir / "draft_meta_info.json").read_text(encoding="utf-8"))
+    assert draft_json["new_version"]
     assert draft_json["config"]["subtitle_enabled"] is False
     assert draft_json["config"]["voice_gain_db"] == 4.0
     assert len(draft_json["tracks"][0]["segments"]) == 2
-    assert draft_json["tracks"][0]["segments"][0]["speed"] == 1.0
+    assert len(draft_json["materials"]["speeds"]) >= 2
+    speed_ids = {sp["id"] for sp in draft_json["materials"]["speeds"]}
+    for seg in draft_json["tracks"][0]["segments"]:
+        assert seg["speed"] == 1.0
+        assert "clip" in seg
+        assert any(ref in speed_ids for ref in seg["extra_material_refs"])
+    assert "draft_materials" in meta_json
+    assert meta_json["draft_root_path"] == str(draft_dir.parent)
 
     board_after = client.get(f"/api/boards/{bid}").json()
     master_nodes = [x for x in board_after["nodes"] if x["data"].get("isMasterNode") is True]
@@ -438,3 +450,59 @@ async def test_auto_prompt_supports_named_camera_moves(client, monkeypatch):
     assert "M11 OVER-THE-SHOULDER OTS" in sp
     await prompt_synth.auto_prompt(vid_id, camera="dolly_in")
     assert "M01 DOLLY-IN" in (captured["system_prompt"] or "")
+
+
+def test_seq0022_ots_template_and_dead_air_trim(client, tmp_path):
+    import subprocess
+    from flowboard.services.dry_run_media import resolve_ffmpeg
+    from flowboard.services.master_assembler import _detect_speech_trim_window
+
+    res_list = client.get("/api/director-templates")
+    assert res_list.status_code == 200
+    items = res_list.json()["items"]
+    seq22 = next((it for it in items if it.get("seq_id") == "SEQ-0022"), None)
+    assert seq22 is not None
+    assert seq22["step_count"] == 12
+    ots_steps = [s for s in seq22["steps"] if "OTS" in str(s.get("shot_size", "")) or s.get("camera_movement") == "over_shoulder"]
+    assert len(ots_steps) >= 7
+
+    b = client.post("/api/boards", json={"name": "SEQ22 Board"}).json()
+    apply_resp = client.post(
+        f"/api/boards/{b['id']}/apply-director-template",
+        json={"seq_id": "SEQ-0022", "clear_existing": True},
+    )
+    assert apply_resp.status_code == 200, apply_resp.text
+    assert apply_resp.json()["step_count"] == 12
+
+    ff = resolve_ffmpeg()
+    if ff:
+        # Silent clip -> must NOT be trimmed
+        silent_mp4 = tmp_path / "silent.mp4"
+        subprocess.run(
+            [
+                ff, "-y", "-hide_banner", "-loglevel", "error",
+                "-f", "lavfi", "-i", "color=c=black:s=360x640:r=24:d=5",
+                "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
+                "-shortest", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac",
+                str(silent_mp4),
+            ],
+            check=True,
+        )
+        assert _detect_speech_trim_window(ff, silent_mp4, 5.0, True) == (0.0, 5.0)
+
+        # 8s clip with 1.5s leading silence + 2.5s speech tone + 4.0s trailing silence -> trimmed!
+        speech_mp4 = tmp_path / "speech_pad.mp4"
+        subprocess.run(
+            [
+                ff, "-y", "-hide_banner", "-loglevel", "error",
+                "-f", "lavfi", "-i", "color=c=black:s=360x640:r=24:d=8",
+                "-f", "lavfi", "-i",
+                "aevalsrc='if(between(t,1.5,4.0),0.25*sin(2*PI*440*t),0)':s=44100:d=8",
+                "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac",
+                str(speech_mp4),
+            ],
+            check=True,
+        )
+        cs, ce = _detect_speech_trim_window(ff, speech_mp4, 8.0, True)
+        assert 1.25 <= cs <= 1.45, f"unexpected cut_start={cs}"
+        assert 4.45 <= ce <= 4.70, f"unexpected cut_end={ce}"

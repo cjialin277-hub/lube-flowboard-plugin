@@ -1031,3 +1031,51 @@ def test_omni_flash_resolve_model():
     import pytest as _pt
     with _pt.raises(ValueError, match="unsupported"):
         resolve_omni_flash_model(5)
+
+
+@pytest.mark.asyncio
+async def test_worker_runs_three_tasks_in_parallel(client):
+    """Worker defaults to 3 concurrent slots and runs 3 queued tasks at once."""
+    rows = [
+        client.post(
+            "/api/requests",
+            json={"type": "proxy", "params": {"idx": i}},
+        ).json()
+        for i in range(4)
+    ]
+
+    in_flight = 0
+    peak_in_flight = 0
+    three_active = asyncio.Event()
+    release = asyncio.Event()
+
+    async def slow_handler(params):
+        nonlocal in_flight, peak_in_flight
+        in_flight += 1
+        peak_in_flight = max(peak_in_flight, in_flight)
+        if in_flight >= 3:
+            three_active.set()
+        try:
+            await asyncio.wait_for(release.wait(), timeout=2.0)
+        finally:
+            in_flight -= 1
+        return ({"idx": params.get("idx")}, None)
+
+    w = WorkerController(handlers={"proxy": slow_handler})
+    assert w.max_concurrency == 3
+    task = asyncio.create_task(w.start())
+    try:
+        for row in rows:
+            w.enqueue(row["id"])
+        await asyncio.wait_for(three_active.wait(), timeout=2.0)
+        assert w.active_count == 3
+        assert peak_in_flight == 3
+        release.set()
+
+        for row in rows:
+            settled = await _poll_until_settled(client, row["id"], timeout_s=3.0)
+            assert settled["status"] == "done", settled
+    finally:
+        release.set()
+        w.request_shutdown()
+        await asyncio.wait_for(task, timeout=2.0)
