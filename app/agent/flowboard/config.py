@@ -53,6 +53,9 @@ WS_HOST = os.getenv("FLOWBOARD_WS_HOST", "127.0.0.1")
 # `extension/manifest.json`, so both have to be hand-edited to match.
 EXTENSION_WS_PORT = int(os.getenv("FLOWBOARD_EXT_WS_PORT", "8355"))
 
+# Number of queued generation requests the backend worker executes concurrently.
+WORKER_CONCURRENCY = max(1, int(os.getenv("FLOWBOARD_WORKER_CONCURRENCY", "3")))
+
 # The planner's model + reasoning effort live per-feature in
 # ~/.flowboard/secrets.json (`featureConfig.planner`), set from
 # Settings → AI Providers. There is deliberately no env-var override:

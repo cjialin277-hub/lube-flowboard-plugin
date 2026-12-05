@@ -97,7 +97,11 @@ async def lifespan(app: FastAPI):
     worker = get_worker()
     ws_task = asyncio.create_task(run_ws_server(), name="ext-ws-server")
     worker_task = asyncio.create_task(worker.start(), name="request-worker")
-    logger.info("flowboard agent started (ws:%d + worker)", EXTENSION_WS_PORT)
+    logger.info(
+        "flowboard agent started (ws:%d + worker concurrency=%d)",
+        EXTENSION_WS_PORT,
+        worker.max_concurrency,
+    )
     try:
         yield
     finally:
@@ -145,10 +149,13 @@ app.include_router(templates.router)
 
 @app.get("/api/health")
 def health() -> dict:
+    worker = get_worker()
     return {
         "ok": True,
         "extension_connected": flow_client.connected,
         "ws_stats": flow_client.ws_stats,
+        "worker_concurrency": worker.max_concurrency,
+        "worker_active": worker.active_count,
     }
 
 

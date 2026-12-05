@@ -23,7 +23,7 @@ from __future__ import annotations
 # the only rows a generation poll can act on: it reads `media_ids` off the
 # result and writes them onto the node.
 MEDIA_PRODUCING_TYPES: frozenset[str] = frozenset(
-    {"gen_image", "gen_video", "gen_video_omni", "gen_video_first_last", "edit_image"}
+    {"gen_image", "gen_video", "gen_video_omni", "gen_video_first_last", "edit_image", "upscale_video"}
 )
 
 # The synchronous LLM activities. They are NOT worker requests — each one
